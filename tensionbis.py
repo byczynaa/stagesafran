@@ -1,4 +1,5 @@
 import numpy as np
+import math
 import os
 from pathlib import Path
 import pandas as pd
@@ -10,7 +11,7 @@ import matplotlib.animation
 from gawain.main import run_gawain
 from gawain.io import Reader
 
-os.chdir('/Users/eliocairoli/codes/intern')
+os.chdir('/Users/eliocairoli/codes/stagesafran')
  
 warnings.filterwarnings("ignore")
  
@@ -26,19 +27,64 @@ MATERIALS = {
     "tungsten": {"Vc": 18.0, "Va": 12.0, "k": 170.0, "sigma": 1.79e7},
     "steel": {"Vc": 10.0, "Va": 10.0, "k": 50.0, "sigma": 1.35e6},
 }
- 
+def load_table(filepath, idx1, idx2):
+    data = np.loadtxt(filepath)
+    key_values = [i[idx1] for i in data]
+    values = [i[idx2] for i in data]
+
+    return dict(zip(key_values, values))
+
+#tentative avant d'opter pour l'interpolation
+# FILEPATH_RHO = "density.txt"
+# RHO_PLASMA_TABLE = load_table(FILEPATH_RHO, 0, 2)
+
+# def get_rho_plasma(T):
+#     return RHO_PLASMA_TABLE[100*math.floor(T/100)]
+
+# ===================== RHO(T) =====================
+def load_rho_table(filepath):
+    data = np.loadtxt(filepath)
+    arr = np.atleast_2d(data)
+    # Si plusieurs colonnes, première colonne = T, choisir colonne utile pour rho
+    if arr.shape[1] >= 2:
+        T_vals = arr[:, 0]
+        # choisir la 3e colonne si présente (plusieurs matériaux), sinon la 2e
+        rho_vals = arr[:, 2] if arr.shape[1] > 2 else arr[:, 1]
+    else:
+        # données en lignes alternées
+        scalars = data.flatten()
+        T_vals = scalars[::2]
+        rho_vals = scalars[1::2]
+
+    def rho_interp(T):
+        return np.interp(T, T_vals, rho_vals,
+                         left=rho_vals[0],
+                         right=rho_vals[-1])
+
+    return rho_interp
+
+
 # ===================== SIGMA(T) =====================
 def load_sigma_table(filepath):
     data = np.loadtxt(filepath)
-    # Le fichier a des températures et conductivités sur des lignes alternées
-    T_vals = data[::2]  # températures (lignes paires)
-    sigma_vals = data[1::2]  # conductivités (lignes impaires)
-    
+    arr = np.atleast_2d(data)
+    if arr.shape[1] >= 2:
+        T_vals = arr[:, 0]
+        # choisir la 3e colonne si présente (plusieurs matériaux), sinon la 2e
+        sigma_vals = arr[:, 2] if arr.shape[1] > 2 else arr[:, 1]
+    else:
+        scalars = data.flatten()
+        T_vals = scalars[::2]
+        sigma_vals = scalars[1::2]
+
     def sigma_interp(T):
         return np.interp(T, T_vals, sigma_vals,
                          left=sigma_vals[0],
                          right=sigma_vals[-1])
-    return sigma_interp# ===================== SIMULATION =====================
+
+    return sigma_interp
+
+# ===================== SIMULATION =====================
 class ArcSimulation:
  
     def __init__(self, params, nx=80, ny=40):
@@ -268,34 +314,43 @@ def extract_features(sim, params):
     T = sim.get_temperature_field()
     V = sim.get_velocity_field()
 
-    sigma_unfiltered = sim.get_sigma_field()
-    sigma = np.array([])
 
-    sigma = sigma_unfiltered[T>3000]
+    #ON UTILISE PLUS LES DONNÉES TROUVÉES DANS LA SIMU MAIS LES TABLES QU'ON RÉCUPÈRE CHEZ ANSYS
+    # sigma_unfiltered = sim.get_sigma_field()
+    # sigma = np.array([])
+
+    # sigma = sigma_unfiltered[T>3000]
+    filepath_rho = "density.txt"
+    get_rho = load_rho_table(filepath_rho)
+
+    filepath_sigma = "thermal_conductivity.txt"
+    get_sigma = load_sigma_table(filepath_sigma)
  
     I = params["I"]
     Lx = params["Lx"]
     Ly = params["Ly"]
-    
+
+    temp = T.max()
+
+    sigma = get_sigma(temp)
+    rho = get_rho(temp)
 
     sigma_mean = 1.0 / np.ma.mean(1.0 / (sigma + 1e-12))
     sigma_mean = max(sigma_mean, 1e-2)
-
-    print(T[0][:])
-    #print(f"température moyenne : {np.mean(T)}")
-    print(f"{sigma_mean}")
  
     section = Ly * 0.002
     
-
-    V_arc = (Lx * I * rho_plasma) / (sigma_mean * section)
+    V_arc = (Lx * I * rho) / (sigma_mean * section)
  
     return {"arc_voltage": V_arc}
  
 # ===================== MAIN =====================
 if __name__ == "__main__":
 
-    os.remove('gawain_tmp/arc_sim.h5')
+    try:
+        os.remove('gawain_tmp/arc_sim.h5')
+    except FileNotFoundError:
+        pass
  
     params = {
         "I": 200,
