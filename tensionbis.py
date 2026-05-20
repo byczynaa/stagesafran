@@ -79,25 +79,23 @@ def load_nec_table(filepath):
     #     T_vals = scalars[::2]
     #     rho_vals = scalars[1::2]
 
-    def rho_interp(T):
+    def nec_interp(T):
         return np.interp(T, T_vals, NEC_vals,
                          left=NEC_vals[0],
                          right=NEC_vals[-1])
 
-    return rho_interp
+    return nec_interp
 
 # ===================== SIGMA(T) =====================
 def load_sigma_table(filepath):
-    data = np.loadtxt(filepath)
-    arr = np.atleast_2d(data)
-    if arr.shape[1] >= 2:
-        T_vals = arr[:, 0]
-        # choisir la 3e colonne si présente (plusieurs matériaux), sinon la 2e
-        sigma_vals = arr[:, 2] if arr.shape[1] > 2 else arr[:, 1]
-    else:
-        scalars = data.flatten()
-        T_vals = scalars[::2]
-        sigma_vals = scalars[1::2]
+    # On s'assure d'avoir un tableau 1D plat
+    data = np.loadtxt(filepath).flatten()
+    
+    # On extrait les indices pairs (0, 2, 4...) pour la Température
+    T_vals = data[::2]
+    
+    # On extrait les indices impairs (1, 3, 5...) pour la Conductivité
+    sigma_vals = data[1::2]
 
     def sigma_interp(T):
         return np.interp(T, T_vals, sigma_vals,
@@ -108,7 +106,6 @@ def load_sigma_table(filepath):
 
 # ===================== SIMULATION =====================
 class ArcSimulation:
- 
     def __init__(self, params, nx=80, ny=40):
         self.p = params
         self.nx = nx
@@ -123,6 +120,8 @@ class ArcSimulation:
 
         #  chargement sigma(T)
         self.sigma_plasma = load_sigma_table("plasma_sigma.txt")  #modifier ici
+        self.rho_plasma = load_rho_table("density.txt")
+        self.nec_plasma = load_nec_table("NEC.txt")
 
         self._tmpdir = "gawain_tmp"
         os.makedirs(self._tmpdir, exist_ok=True)
@@ -200,6 +199,11 @@ class ArcSimulation:
             #  chauffage Joule
             Q = eta[:, :, 0] * Jz**2
             dU[4][:, :, 0] += Q
+
+            # rayonnement
+
+            Qr = 4 * np.pi * self.nec_plasma(T)
+            dU[4] -= Qr
  
             return dU
  
@@ -245,10 +249,10 @@ class ArcSimulation:
  
         data = Reader(os.path.join(self._tmpdir, f"{self._run_name}.h5"))
  
-        rho = data.get_data("density")[0]
-        mx = data.get_data("xmomentum")[0]
-        my = data.get_data("ymomentum")[0]
-        e = data.get_data("energy")[0]
+        rho = data.get_data("density")[-1]
+        mx = data.get_data("xmomentum")[-1]
+        my = data.get_data("ymomentum")[-1]
+        e = data.get_data("energy")[-1]
  
         rho = np.array(rho)
         mx = np.array(mx)
@@ -272,6 +276,12 @@ class ArcSimulation:
  
     def get_sigma_field(self):
         return self.sigma_plasma(self._T)
+    
+    def get_rho_field(self):
+        return self.rho_plasma(self._T)
+    
+    def get_nec_field(self):
+        return self.rho_plasma(self._T)
     
     def build_map(self):
         """Construit les frames de température pour l'animation et les statistiques."""
@@ -305,7 +315,7 @@ class ArcSimulation:
 # ===================== VISUALISATION =====================
 def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
     """Affiche l'animation de la température avec statistiques."""
-    fig, ax = plt.subplots(nrows=2, ncols=2, figsize=(10, 8))
+    fig, ax = plt.subplots(nrows=2, ncols=3, figsize=(10, 8))
     t = np.linspace(0, t_max, n_dumps)
     
     def update(i):
@@ -317,7 +327,9 @@ def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
     ax[0, 1].plot(t, list_max)
     im01 = ax[1, 0].imshow(map_max, vmin=300, vmax=20000, origin='lower')
     im11 = ax[1, 1].imshow(map_int, origin='lower')
-  
+    sigma_unfiltered = sim.get_sigma_field()
+    mesh = ax[1, 2].pcolormesh(sigma_unfiltered[:, :, 0], cmap='viridis', edgecolors='white', linewidth=0.1)
+
     cbar00 = fig.colorbar(im00, ax=ax[0, 0])
     cbar10 = fig.colorbar(im00, ax=ax[1, 0])
     cbar11 = fig.colorbar(im00, ax=ax[1, 1])
@@ -326,6 +338,7 @@ def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
     ax[0, 1].set_title("Max temperature evolution")
     ax[1, 0].set_title("Max temperature map")
     ax[1, 1].set_title("Integral of the temperature")
+    ax[1, 2].set_title("Display of the grid")
 
     plt.tight_layout()
     plt.show()
@@ -338,32 +351,37 @@ def extract_features(sim, params):
 
 
     #ON UTILISE PLUS LES DONNÉES TROUVÉES DANS LA SIMU MAIS LES TABLES QU'ON RÉCUPÈRE CHEZ ANSYS
-    # sigma_unfiltered = sim.get_sigma_field()
-    # sigma = np.array([])
+    sigma_unfiltered = sim.get_sigma_field()
+    rho = sim.get_rho_field()
+    nec = sim.get_nec_field()
 
-    # sigma = sigma_unfiltered[T>3000]
-    filepath_rho = "density.txt"
-    get_rho = load_rho_table(filepath_rho)
-
-    filepath_sigma = "thermal_conductivity.txt"
-    get_sigma = load_sigma_table(filepath_sigma)
- 
     I = params["I"]
     Lx = params["Lx"]
     Ly = params["Ly"]
 
-    temp = T.max()
+    sigma_2d = sigma_unfiltered.squeeze()
 
-    sigma = get_sigma(temp)
-    rho = get_rho(temp)
+    ep = 0.002
+    section = sim.dy * ep
 
-    sigma_mean = 1.0 / np.ma.mean(1.0 / (sigma + 1e-12))
-    sigma_mean = max(sigma_mean, 1e-2)
- 
-    section = Ly * 0.002
+    G_mailles = sigma_2d * section / sim.dx #ici calcul des conductances à chaque maille
+    G_tranches = np.sum(G_mailles, axis=1) #on somme les conductances sur une tranche (sur (y)), pour avoir la conductances totale
+    R_tranches = 1.0 / (G_tranches + 1e-12) #on inverse pour trouver la résistance, + un petit terme pour éviter la division par zéro
     
-    V_arc = (Lx * I * rho) / (sigma_mean * section)
- 
+    T_2d = T.squeeze()
+    T_max_tranches = np.max(T_2d, axis=1)
+    tranches_actives = (T_max_tranches > 4800)
+    
+    V_arc = np.sum(R_tranches[tranches_actives]) * I #loi des mailles
+
+    #CALCUL AVEC UNE VALEUR UNIQUE POUR RHO ET SIGMA
+    #
+    # sigma_mean = 1.0 / np.ma.mean(1.0 / (sigma + 1e-12))
+    # sigma_mean = max(sigma_mean, 1e-2)
+    # section = Ly * 0.002
+    # rho = np.ma.mean(get_rho(T))
+    # V_arc = (Lx * I * rho) / (sigma_mean * section)
+    
     return {"arc_voltage": V_arc}
  
 # ===================== MAIN =====================
@@ -384,7 +402,7 @@ if __name__ == "__main__":
  
     sim = ArcSimulation(params)
     sim.run()
- 
+    
     feats = extract_features(sim, params)
 
  
@@ -392,3 +410,4 @@ if __name__ == "__main__":
 
     frames, list_max, map_max, map_int = sim.build_map()
     plot_animation(frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
+
