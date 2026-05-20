@@ -63,6 +63,28 @@ def load_rho_table(filepath):
 
     return rho_interp
 
+def load_nec_table(filepath):
+    data = np.loadtxt(filepath)
+    arr = np.atleast_2d(data)
+    T_vals = arr[:,0]
+    NEC_vals = arr[:,1]
+    # # Si plusieurs colonnes, première colonne = T, choisir colonne utile pour rho
+    # if arr.shape[1] >= 2:
+    #     T_vals = arr[:, 0]
+    #     # choisir la 3e colonne si présente (plusieurs matériaux), sinon la 2e
+    #     rho_vals = arr[:, 2] if arr.shape[1] > 2 else arr[:, 1]
+    # else:
+    #     # données en lignes alternées
+    #     scalars = data.flatten()
+    #     T_vals = scalars[::2]
+    #     rho_vals = scalars[1::2]
+
+    def rho_interp(T):
+        return np.interp(T, T_vals, NEC_vals,
+                         left=NEC_vals[0],
+                         right=NEC_vals[-1])
+
+    return rho_interp
 
 # ===================== SIGMA(T) =====================
 def load_sigma_table(filepath):
