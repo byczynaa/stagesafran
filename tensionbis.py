@@ -196,9 +196,13 @@ class ArcSimulation:
             dBx_dy = np.gradient(Bx[:, :, 0], self.dy, axis=1)
             Jz = dBy_dx - dBx_dy
  
+            print(eta)
+
             #  chauffage Joule
             Q = eta[:, :, 0] * Jz**2
             dU[4][:, :, 0] += Q
+
+
 
             # rayonnement
 
@@ -373,6 +377,15 @@ def extract_features(sim, params):
     tranches_actives = (T_max_tranches > 3500)
     
     V_arc = np.sum(R_tranches[tranches_actives]) * I #loi des mailles
+    V_arc += MATERIALS[params["electrode_material"]]["Vc"] + MATERIALS[params["electrode_material"]]["Va"]
+
+    E = R_tranches * I / sim.dx
+    E_2d = E[:,np.newaxis]
+
+    Qj = sigma_2d * (E_2d**2)
+
+    P = np.sum(Qj[tranches_actives, :]) * sim.dx * sim.dy * ep
+    V_therm = P/I
 
     #CALCUL AVEC UNE VALEUR UNIQUE POUR RHO ET SIGMA
     #
@@ -381,6 +394,8 @@ def extract_features(sim, params):
     # section = Ly * 0.002
     # rho = np.ma.mean(get_rho(T))
     # V_arc = (Lx * I * rho) / (sigma_mean * section)
+
+    print(f"Tension calculée avec les contributions d'énergie de l'effet Joule : {V_therm}")
     
     return {"arc_voltage": V_arc}
  
