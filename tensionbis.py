@@ -370,7 +370,7 @@ def extract_features(sim, params):
     
     T_2d = T.squeeze()
     T_max_tranches = np.max(T_2d, axis=1)
-    tranches_actives = (T_max_tranches > 4800)
+    tranches_actives = (T_max_tranches > 3500)
     
     V_arc = np.sum(R_tranches[tranches_actives]) * I #loi des mailles
 
