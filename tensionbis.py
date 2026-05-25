@@ -7,11 +7,16 @@ import logging
 import warnings
 import matplotlib.pyplot as plt
 import matplotlib.animation
+import atexit
+import time
  
 from gawain.main import run_gawain
 from gawain.io import Reader
 
-os.chdir('/Users/eliocairoli/codes/stagesafran')
+DIR = '/Users/eliocairoli/codes/stagesafran'
+TABLES = '/Users/eliocairoli/codes/stagesafran/tables'
+
+os.chdir(DIR)
  
 warnings.filterwarnings("ignore")
  
@@ -106,7 +111,7 @@ def load_sigma_table(filepath):
 
 # ===================== SIMULATION =====================
 class ArcSimulation:
-    def __init__(self, params, nx=80, ny=40):
+    def __init__(self, params, nx=80, ny=40, run_name="arc_sim"):
         self.p = params
         self.nx = nx
         self.ny = ny
@@ -119,13 +124,15 @@ class ArcSimulation:
         self.mat_e = MATERIALS[params["electrode_material"]]
 
         #  chargement sigma(T)
-        self.sigma_plasma = load_sigma_table("plasma_sigma.txt")  #modifier ici
-        self.rho_plasma = load_rho_table("density.txt")
-        self.nec_plasma = load_nec_table("NEC.txt")
+        self._tablesdir = TABLES
+
+        self.sigma_plasma = load_sigma_table(os.path.join(self._tablesdir, "plasma_sigma.txt"))  #modifier ici
+        self.rho_plasma = load_rho_table(os.path.join(self._tablesdir, "density.txt"))
+        self.nec_plasma = load_nec_table(os.path.join(self._tablesdir, "NEC.txt"))
 
         self._tmpdir = "gawain_tmp"
         os.makedirs(self._tmpdir, exist_ok=True)
-        self._run_name = "arc_sim"
+        self._run_name = run_name
 
         self._T = None
         self._V = None
@@ -246,12 +253,19 @@ class ArcSimulation:
  
         self.config = config
         run_gawain(config)
+        # open Reader and keep it until we explicitly clean up
+        h5_path = os.path.join(self._tmpdir, f"{self._run_name}.h5")
+        self.reader = Reader(h5_path)
+        # populate temperature/velocity from the latest dump
         self._load()
-        self.reader = Reader(os.path.join(self._tmpdir, f"{self._run_name}.h5"))
  
     def _load(self):
  
-        data = Reader(os.path.join(self._tmpdir, f"{self._run_name}.h5"))
+        # use already-opened reader if available
+        if self.reader is not None:
+            data = self.reader
+        else:
+            data = Reader(os.path.join(self._tmpdir, f"{self._run_name}.h5"))
  
         rho = data.get_data("density")[-1]
         mx = data.get_data("xmomentum")[-1]
@@ -271,6 +285,36 @@ class ArcSimulation:
         gamma = 5.0 / 3.0
         cv = 1e4
         self._T = e / ((rho + 1e-30) * (gamma - 1.0) * cv)
+
+    def cleanup(self):
+        """Close reader if possible and attempt to remove the HDF5 file.
+
+        If removal fails (file in use or permission issue), rename with a timestamp.
+        """
+        h5_path = os.path.join(self._tmpdir, f"{self._run_name}.h5")
+        # try to close reader
+        try:
+            if hasattr(self, "reader") and self.reader is not None:
+                try:
+                    # some Reader implementations expose a close() method
+                    self.reader.close()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        # attempt to remove the file
+        try:
+            if os.path.exists(h5_path):
+                os.remove(h5_path)
+        except Exception:
+            # if cannot remove, attempt to rename with timestamp
+            try:
+                ts = int(time.time())
+                new_name = h5_path + f".bak.{ts}"
+                os.rename(h5_path, new_name)
+            except Exception:
+                pass
  
     def get_temperature_field(self):
         return self._T
@@ -315,9 +359,9 @@ class ArcSimulation:
             map_int += temp_grid * dt
 
         return all_temp_frames, T_max, map_max, map_int
- 
-# ===================== VISUALISATION =====================
-def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
+    
+    # ===================== VISUALISATION =====================
+def plot_animation(self, frames, list_max, map_max, map_int, t_max, n_dumps):
     """Affiche l'animation de la température avec statistiques."""
     fig, ax = plt.subplots(nrows=2, ncols=3, figsize=(10, 8))
     t = np.linspace(0, t_max, n_dumps)
@@ -331,7 +375,7 @@ def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
     ax[0, 1].plot(t, list_max)
     im01 = ax[1, 0].imshow(map_max, vmin=300, vmax=20000, origin='lower')
     im11 = ax[1, 1].imshow(map_int, origin='lower')
-    sigma_unfiltered = sim.get_sigma_field()
+    sigma_unfiltered = self.get_sigma_field()
     mesh = ax[1, 2].pcolormesh(sigma_unfiltered[:, :, 0], cmap='viridis', edgecolors='white', linewidth=0.1)
 
     cbar00 = fig.colorbar(im00, ax=ax[0, 0])
@@ -346,6 +390,20 @@ def plot_animation(frames, list_max, map_max, map_int, t_max, n_dumps):
 
     plt.tight_layout()
     plt.show()
+ 
+ # register atexit cleanup for convenience (will run if sim created as global later)
+def _global_cleanup_on_exit():
+    # try to find a global sim object and cleanup
+    try:
+        sim_obj = globals().get('sim', None)
+        if sim_obj is not None and hasattr(sim_obj, 'cleanup'):
+            sim_obj.cleanup()
+    except Exception:
+        pass
+
+atexit.register(_global_cleanup_on_exit)
+
+
  
 # ===================== POST TRAITEMENT =====================
 def extract_features(sim, params):
@@ -398,14 +456,25 @@ def extract_features(sim, params):
     print(f"Tension calculée avec les contributions d'énergie de l'effet Joule : {V_therm}")
     
     return {"arc_voltage": V_arc}
- 
+
+def arc_voltage(params):
+    sim = ArcSimulation(params)
+    sim.run()
+    
+    feats = extract_features(sim, params)
+        
+    return feats["arc_voltage"]
+
+def plot(params, run_name):
+    sim = ArcSimulation(params, run_name=run_name)
+    sim.run()
+    frames, list_max, map_max, map_int = sim.build_map()
+
+    plot_animation(sim, frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
+
+
 # ===================== MAIN =====================
 if __name__ == "__main__":
-
-    try:
-        os.remove('gawain_tmp/arc_sim.h5')
-    except FileNotFoundError:
-        pass
  
     params = {
         "I": 200,
@@ -424,5 +493,5 @@ if __name__ == "__main__":
     print("Arc voltage:", feats["arc_voltage"])
 
     frames, list_max, map_max, map_int = sim.build_map()
-    plot_animation(frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
+    plot_animation(sim, frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
 
