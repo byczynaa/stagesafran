@@ -15,6 +15,7 @@ from gawain.io import Reader
 
 DIR = '/Users/eliocairoli/codes/stagesafran'
 TABLES = '/Users/eliocairoli/codes/stagesafran/tables'
+GAWAIN_TMP = "/Users/eliocairoli/codes/stagesafran/gawain_tmp"
 
 os.chdir(DIR)
  
@@ -250,7 +251,10 @@ class ArcSimulation:
             "with_mhd": True,
             "source_function": self._make_source_function(),
         }
- 
+    
+        try: os.remove(os.path.join(self._tmpdir, f"{self._run_name}.h5"))
+        except FileNotFoundError: pass
+
         self.config = config
         run_gawain(config)
         # open Reader and keep it until we explicitly clean up
@@ -329,9 +333,17 @@ class ArcSimulation:
         return self.rho_plasma(self._T)
     
     def get_nec_field(self):
-        return self.rho_plasma(self._T)
+        return self.nec_plasma(self._T)
     
-    def build_map(self):
+    def arc_x_final(self) -> float:
+        """Retourne la position finale estimée de l'arc en x"""
+        if self._T is None:
+            raise RuntimeError("Simulation not run yet")
+        # Position de la température maximale
+        T_max_idx = np.unravel_index(np.argmax(self._T), self._T.shape)
+        return float(T_max_idx[0] * self.dx)
+    
+    def build_map(self) -> list:
         """Construit les frames de température pour l'animation et les statistiques."""
         n_snapshots = self.config["n_dumps"]
         t_total = self.config["t_max"]
@@ -360,36 +372,128 @@ class ArcSimulation:
 
         return all_temp_frames, T_max, map_max, map_int
     
+        # ===================== POST TRAITEMENT =====================
+    def extract_features(self) -> dict:
+
+        I = self.p["I"]
+        N = self.p["N_fins"]
+        Lx = self.p["Lx"]
+        Ly = self.p["Ly"]
+        fw = self.p["fin_width"]
+    
+        T = self.get_temperature_field()
+        V = self.get_velocity_field()
+
+
+        #ON UTILISE PLUS LES DONNÉES TROUVÉES DANS LA SIMU MAIS LES TABLES QU'ON RÉCUPÈRE CHEZ ANSYS
+        sigma_unfiltered = self.get_sigma_field()
+        rho = self.get_rho_field()
+        nec = self.get_nec_field()
+        v_mean     = np.mean(np.linalg.norm(V, axis=-1))
+                             
+        sigma_2d = sigma_unfiltered.squeeze()
+
+        ep = 0.002
+        section = self.dy * ep
+
+        G_mailles = sigma_2d * section / self.dx #ici calcul des conductances à chaque maille
+        G_tranches = np.sum(G_mailles, axis=1) #on somme les conductances sur une tranche (sur (y)), pour avoir la conductances totale
+        R_tranches = 1.0 / (G_tranches + 1e-12) #on inverse pour trouver la résistance, + un petit terme pour éviter la division par zéro
+        
+        T_2d = T.squeeze()
+        T_max_tranches = np.max(T_2d, axis=1)
+        tranches_actives = (T_max_tranches > 3500)
+        
+        arc_voltage = np.sum(R_tranches[tranches_actives]) * I #loi des mailles
+        arc_voltage += MATERIALS[self.p["electrode_material"]]["Vc"] + MATERIALS[self.p["electrode_material"]]["Va"]
+
+        E = R_tranches * I / self.dx
+        E_2d = E[:,np.newaxis]
+
+        Qj = sigma_2d * (E_2d**2)
+
+        P = np.sum(Qj[tranches_actives, :]) * self.dx * self.dy * ep
+        therm_voltage = P/I
+
+        #print(f"Tension calculée avec les contributions d'énergie de l'effet Joule : {V_therm}")
+        # ── thermique paroi (paroi top & bottom) ──────────────────────────────────
+        wall_top    = T[0, :]
+        wall_bottom = T[-1, :]
+        wall_all    = np.concatenate([wall_top, wall_bottom])
+
+        wall_temp_max  = float(np.max(wall_all))
+        wall_temp_mean = float(np.mean(wall_all))
+
+        # ── gradient thermique ────────────────────────────────────────────────────
+        gx = np.gradient(T, self.dx, axis=1)
+        gy = np.gradient(T, self.dy, axis=0)
+        grad_mag = np.sqrt(gx**2 + gy**2)
+        thermal_gradient_max = float(np.max(grad_mag))
+
+        # ── vitesse arc ───────────────────────────────────────────────────────────
+        arc_velocity_mean = float(v_mean)
+        arc_x_final       = float(self.arc_x_final())
+
+        # ── énergie dissipée (intégrale P·dt ~ P * t_end) ─────────────────────────
+        t_end = self.config.get("t_max", 5e-6)
+        energy_dissipated = float(arc_voltage * I * t_end)
+
+        # ── temps d'extinction estimé ─────────────────────────────────────────────
+        # Heuristique : plus l'arc est rapide et la tension haute, plus vite il s'éteint
+        arc_quench_time_est = float(Lx / (arc_velocity_mean + 1.0) / (arc_voltage / 100.0 + 1.0))
+
+        # ── fraction volume ailettes ───────────────────────────────────────────────
+        fin_volume   = N * fw * (self.p["fin_height"] * Ly)
+        chamber_vol  = Lx * Ly
+        fin_utilization = float(np.clip(fin_volume / chamber_vol, 0, 1))
+
+        # ── ratio d'aspect chambre ────────────────────────────────────────────────
+        chamber_aspect_ratio = float(Lx / Ly)
+
+        return {
+            "arc_voltage":           arc_voltage,
+            "therm_voltage":         therm_voltage,
+            "wall_temp_max":         wall_temp_max,
+            "wall_temp_mean":        wall_temp_mean,
+            "arc_velocity_mean":     arc_velocity_mean,
+            "arc_x_final":           arc_x_final,
+            "thermal_gradient_max":  thermal_gradient_max,
+            "energy_dissipated":     energy_dissipated,
+            "arc_quench_time_est":   arc_quench_time_est,
+            "fin_utilization":       fin_utilization,
+            "chamber_aspect_ratio":  chamber_aspect_ratio,
+        }
+    
     # ===================== VISUALISATION =====================
-def plot_animation(self, frames, list_max, map_max, map_int, t_max, n_dumps):
-    """Affiche l'animation de la température avec statistiques."""
-    fig, ax = plt.subplots(nrows=2, ncols=3, figsize=(10, 8))
-    t = np.linspace(0, t_max, n_dumps)
-    
-    def update(i):
-        im00.set_data(frames[i])
+    def plot_animation(self, frames, list_max, map_max, map_int, t_max, n_dumps):
+        """Affiche l'animation de la température avec statistiques."""
+        fig, ax = plt.subplots(nrows=2, ncols=3, figsize=(10, 8))
+        t = np.linspace(0, t_max, n_dumps)
+        
+        def update(i):
+            im00.set_data(frames[i])
 
-    ani = matplotlib.animation.FuncAnimation(fig=fig, func=update, frames=len(frames), interval=1000)
-    
-    im00 = ax[0, 0].imshow(frames[0], vmin=300, vmax=20000, origin='lower')
-    ax[0, 1].plot(t, list_max)
-    im01 = ax[1, 0].imshow(map_max, vmin=300, vmax=20000, origin='lower')
-    im11 = ax[1, 1].imshow(map_int, origin='lower')
-    sigma_unfiltered = self.get_sigma_field()
-    mesh = ax[1, 2].pcolormesh(sigma_unfiltered[:, :, 0], cmap='viridis', edgecolors='white', linewidth=0.1)
+        ani = matplotlib.animation.FuncAnimation(fig=fig, func=update, frames=len(frames), interval=1000)
+        
+        im00 = ax[0, 0].imshow(frames[0], vmin=300, vmax=20000, origin='lower')
+        ax[0, 1].plot(t, list_max)
+        im01 = ax[1, 0].imshow(map_max, vmin=300, vmax=20000, origin='lower')
+        im11 = ax[1, 1].imshow(map_int, origin='lower')
+        sigma_unfiltered = self.get_sigma_field()
+        mesh = ax[1, 2].pcolormesh(sigma_unfiltered[:, :, 0], cmap='viridis', edgecolors='white', linewidth=0.1)
 
-    cbar00 = fig.colorbar(im00, ax=ax[0, 0])
-    cbar10 = fig.colorbar(im00, ax=ax[1, 0])
-    cbar11 = fig.colorbar(im00, ax=ax[1, 1])
+        cbar00 = fig.colorbar(im00, ax=ax[0, 0])
+        cbar10 = fig.colorbar(im00, ax=ax[1, 0])
+        cbar11 = fig.colorbar(im00, ax=ax[1, 1])
 
-    ax[0, 0].set_title("Heat map")
-    ax[0, 1].set_title("Max temperature evolution")
-    ax[1, 0].set_title("Max temperature map")
-    ax[1, 1].set_title("Integral of the temperature")
-    ax[1, 2].set_title("Display of the grid")
+        ax[0, 0].set_title("Heat map")
+        ax[0, 1].set_title("Max temperature evolution")
+        ax[1, 0].set_title("Max temperature map")
+        ax[1, 1].set_title("Integral of the temperature")
+        ax[1, 2].set_title("Display of the grid")
 
-    plt.tight_layout()
-    plt.show()
+        plt.tight_layout()
+        plt.show()
  
  # register atexit cleanup for convenience (will run if sim created as global later)
 def _global_cleanup_on_exit():
@@ -405,76 +509,29 @@ atexit.register(_global_cleanup_on_exit)
 
 
  
-# ===================== POST TRAITEMENT =====================
-def extract_features(sim, params):
- 
-    T = sim.get_temperature_field()
-    V = sim.get_velocity_field()
 
 
-    #ON UTILISE PLUS LES DONNÉES TROUVÉES DANS LA SIMU MAIS LES TABLES QU'ON RÉCUPÈRE CHEZ ANSYS
-    sigma_unfiltered = sim.get_sigma_field()
-    rho = sim.get_rho_field()
-    nec = sim.get_nec_field()
-
-    I = params["I"]
-    Lx = params["Lx"]
-    Ly = params["Ly"]
-
-    sigma_2d = sigma_unfiltered.squeeze()
-
-    ep = 0.002
-    section = sim.dy * ep
-
-    G_mailles = sigma_2d * section / sim.dx #ici calcul des conductances à chaque maille
-    G_tranches = np.sum(G_mailles, axis=1) #on somme les conductances sur une tranche (sur (y)), pour avoir la conductances totale
-    R_tranches = 1.0 / (G_tranches + 1e-12) #on inverse pour trouver la résistance, + un petit terme pour éviter la division par zéro
-    
-    T_2d = T.squeeze()
-    T_max_tranches = np.max(T_2d, axis=1)
-    tranches_actives = (T_max_tranches > 3500)
-    
-    V_arc = np.sum(R_tranches[tranches_actives]) * I #loi des mailles
-    V_arc += MATERIALS[params["electrode_material"]]["Vc"] + MATERIALS[params["electrode_material"]]["Va"]
-
-    E = R_tranches * I / sim.dx
-    E_2d = E[:,np.newaxis]
-
-    Qj = sigma_2d * (E_2d**2)
-
-    P = np.sum(Qj[tranches_actives, :]) * sim.dx * sim.dy * ep
-    V_therm = P/I
-
-    #CALCUL AVEC UNE VALEUR UNIQUE POUR RHO ET SIGMA
-    #
-    # sigma_mean = 1.0 / np.ma.mean(1.0 / (sigma + 1e-12))
-    # sigma_mean = max(sigma_mean, 1e-2)
-    # section = Ly * 0.002
-    # rho = np.ma.mean(get_rho(T))
-    # V_arc = (Lx * I * rho) / (sigma_mean * section)
-
-    print(f"Tension calculée avec les contributions d'énergie de l'effet Joule : {V_therm}")
-    
-    return {"arc_voltage": V_arc}
-
-def arc_voltage(params):
+def compute(params):
     sim = ArcSimulation(params)
     sim.run()
     
-    feats = extract_features(sim, params)
+    feats = sim.extract_features()
+    sim.cleanup()
         
-    return feats["arc_voltage"]
+    return {**params, **feats}
 
 def plot(params, run_name):
     sim = ArcSimulation(params, run_name=run_name)
     sim.run()
     frames, list_max, map_max, map_int = sim.build_map()
 
-    plot_animation(sim, frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
+    sim.plot_animation(frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
 
 
 # ===================== MAIN =====================
 if __name__ == "__main__":
+
+    os.chdir(GAWAIN_TMP)
  
     params = {
         "I": 200,
@@ -487,11 +544,11 @@ if __name__ == "__main__":
     sim = ArcSimulation(params)
     sim.run()
     
-    feats = extract_features(sim, params)
+    feats = sim.extract_features()
 
  
     print("Arc voltage:", feats["arc_voltage"])
 
     frames, list_max, map_max, map_int = sim.build_map()
-    plot_animation(sim, frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
+    sim.plot_animation(frames, list_max, map_max, map_int, sim.config['t_max'], sim.config['n_dumps'])
 

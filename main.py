@@ -1,66 +1,91 @@
 import os
 import argparse
 import sys
+import logging
 
 import pandas as pd
 import csv
 
 import numpy as np
 
-from tensionbis import arc_voltage
+from tensionbis import compute
 from tensionbis import plot
 
 DIR = "/Users/eliocairoli/codes/stagesafran"
+TABLES = '/Users/eliocairoli/codes/stagesafran/tables'
 GAWAIN_TMP = "/Users/eliocairoli/codes/stagesafran/gawain_tmp"
-# def load_dataset(filename):
-#     params = []
-#     try:
-#         with pd.read_csv(filename) as df:
-#             for i, row in df.iterrows():
-#                 params[i] = {
-#                     "I": row["I"], 
-#                     "B": row["B"], 
-#                     "Lx":row["Lx"], 
-#                     "Ly":row["Ly"], 
-#                     "N_fins":row["N_fins"], 
-#                     "fin_width":row["fin_width"], 
-#                     "fin_height":row["fin_height"], 
-#                     "fin_spacing":row["fin_spacing"], 
-#                     "fin_material":row['fin_material'], 
-#                     "electrode_material":row['electrode_material']
-#                     }
-                
-#     except FileNotFoundError:
-#         print(".csv file not found")
 
+
+# ANCIENNE MÉTHODE AVEC LE CALCUL
+# 
+# def load_dataset(df):
+#     params = []
+#     for i, row in df.iterrows():
+#         params.append({
+#             "I": float(row["I"]), 
+#             "B": float(row["B"]), 
+#             "Lx":row["Lx"], 
+#             "Ly":row["Ly"], 
+#             "N_fins":row["N_fins"], 
+#             "fin_width":row["fin_width"], 
+#             "fin_height":row["fin_height"], 
+#             "fin_spacing":row["fin_spacing"], 
+#             "fin_material":row['fin_material'], 
+#             "electrode_material":row['electrode_material']
+#             })
 #     return params
 
-def load_dataset(df):
-    params = []
-    for i, row in df.iterrows():
-        params.append({
-            "I": row["I"], 
-            "B": row["B"], 
-            "Lx":row["Lx"], 
-            "Ly":row["Ly"], 
-            "N_fins":row["N_fins"], 
-            "fin_width":row["fin_width"], 
-            "fin_height":row["fin_height"], 
-            "fin_spacing":row["fin_spacing"], 
-            "fin_material":row['fin_material'], 
-            "electrode_material":row['electrode_material']
-            })
-    return params
 
-
-def build_dataset(params):
-    output = []
-    for i in params : 
-        output.append(arc_voltage(i))
+# def build_dataset(params):
+#     outputs = []
+#     for i in params : 
+#         try: 
+#             results = compute(i)
+#             outputs.append()
+#         except logging : outputs.append("Nan")
+        
     
-    df = pd.DataFrame(output)
+#     df = pd.DataFrame(outputs)
 
-    return df
+#     return df
+
+
+def pilot(name):
+    try: df = pd.read_csv(name, dtype={'I':float, 'B':float})
+    except FileNotFoundError: print(".csv not found please specify a valid file")
+
+    outname = name.replace("in", "out")
+
+    if outname in os.listdir(DIR):
+        an = input("File already exist, do you want to overwrite? [O]:yes, [N]:no")
+        while(an!='O' and an!='N'):
+            an = input("Not a valid option, type [O]:yes, [N]:no")
+
+        if an=='O':
+            os.remove(os.path.join(DIR, outname))
+        else:
+            outname = "backup.csv"
+            print("Un fichier backup vient d'être créé, pensez à le renommer.")
+
+    with open(os.path.join(DIR, outname), mode='a', newline='') as file:
+        
+        columns_input = list(df.columns)
+        columns_output = ["arc_voltage", "therm_voltage", "wall_temp_max", "wall_temp_mean", "arc_velocity_mean", "arc_x_final", "thermal_gradient_max", "energy_dissipated", "arc_quench_time_est", "fin_utilization", "chamber_aspect_ratio"]
+        columns = columns_input + columns_output
+        writer = csv.DictWriter(file, fieldnames=columns)
+
+        if file.tell() == 0:
+            writer.writeheader()
+
+        for i, row in df.iterrows():
+            
+            params = row.to_dict()
+            out =  compute(params)
+            writer.writerow(out)
+            file.flush()
+    
+
+        
 
     
 
@@ -86,12 +111,12 @@ if __name__ == "__main__":
     ny = args.ny
 
     if mode == "batch":
-        os.chdir("/Users/eliocairoli/codes/stagesafran")
-        for file in os.listdir("/Users/eliocairoli/codes/stagesafran/gawain_tmp"):
+        os.chdir(GAWAIN_TMP)
+        for file in os.listdir(GAWAIN_TMP):
             try: os.remove(file)
             except FileNotFoundError: print("No files were found in this directory")
 
-        os.chdir("/Users/eliocairoli/codes/stagesafran")
+        os.chdir(DIR)
         if not filename:
             print("Erreur: --filename est requis en mode batch.")
             sys.exit(1)
@@ -101,12 +126,13 @@ if __name__ == "__main__":
             print(f"Erreur: fichier CSV introuvable: {filename}")
             sys.exit(1)
 
-
-        params = load_dataset(df_in)
-        df_out = build_dataset(params)
-        filename = filename.replace("in", "out")
-        df_out.to_csv(filename, index='False', sep=';', encoding='utf-8')
-
+        # VERSION OU TOUT LE CSV EST CRÉÉ D'UN COUP
+        #
+        # params = load_dataset(df_in)
+        # df_out = build_dataset(params)
+        # filename = filename.replace("in", "out")
+        # df_out.to_csv(filename, index='False', sep=';', encoding='utf-8')
+        pilot(filename)
         print("batch_mode")
     
     if mode == "anim":
