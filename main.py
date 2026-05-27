@@ -72,7 +72,7 @@ def pilot(name):
         columns_input = list(df.columns)
         columns_output = ["arc_voltage", "therm_voltage", "wall_temp_max", "wall_temp_mean", "arc_velocity_mean", "arc_x_final", "thermal_gradient_max", "energy_dissipated", "arc_quench_time_est", "fin_utilization", "chamber_aspect_ratio"]
         columns = columns_input + columns_output
-        writer = csv.DictWriter(file, fieldnames=columns)
+        writer = csv.DictWriter(file, fieldnames=columns, delimiter=";")
 
         if file.tell() == 0:
             writer.writeheader()

@@ -204,19 +204,19 @@ class ArcSimulation:
             dBx_dy = np.gradient(Bx[:, :, 0], self.dy, axis=1)
             Jz = dBy_dx - dBx_dy
  
-            print(eta)
+            print(f"eta:{eta}")
 
             #  chauffage Joule
             Q = eta[:, :, 0] * Jz**2
             dU[4][:, :, 0] += Q
 
-
-
             # rayonnement
 
             Qr = 4 * np.pi * self.nec_plasma(T)
-            dU[4] -= Qr
- 
+            dU[4][:, :, 0] -= Qr
+            
+
+            print(f"DEBUG - Max Chauffage Joule Q: {np.max(Q)}")
             return dU
  
         return source_fn
