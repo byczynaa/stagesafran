@@ -51,6 +51,7 @@ design_space = ds.DesignSpace(
     ]
 )
 
+
 #définition des contraintes
 
 PRESSURE_LIMIT = 3.2
