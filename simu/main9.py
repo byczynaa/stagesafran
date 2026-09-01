@@ -11,8 +11,10 @@ import config
 from surrogate9 import design_space, X_KEYS, material, Space, State
 from tension import compute, plot
 
-DIR = "/Users/eliocairoli/codes/stagesafran/simu"
-GAWAIN_TMP = "/Users/eliocairoli/codes/stagesafran/gawain_tmp"
+from concurrent.futures import ProcessPoolExecutor
+
+DIR = "C:/Users/theel/prog/stagesafran/simu"
+GAWAIN_TMP = "C:/Users/theel/prog/stagesafran/simu/gawain_tmp"
 
 I_CONSTANT = 200  # Courant constant maintenu pour le batch
 

@@ -1,4 +1,5 @@
 import os
+import time
 import copy
 import argparse
 from dataclasses import dataclass
@@ -31,8 +32,8 @@ from smt.sampling_methods import LHS
 
 from smt_explainability import ShapFeatureImportanceDisplay, ShapDisplay
 
-DIR = "/Users/eliocairoli/codes/stagesafran/simu"
-PLOTS = "Users/eliocairoli/Desktop/plots/XIA"
+DIR = "C:/Users/theel/prog/stagesafran/simu"
+PLOTS = "C:/Users/theel/Desktop/plots/XIA"
 
 os.chdir(DIR)
 
@@ -364,8 +365,9 @@ def parse_arg():
     parser.add_argument("--toutput", type=str, default="toutputs.csv")
     parser.add_argument("--vinput", type=str, default="vinputs.csv")
     parser.add_argument("--voutput", type=str, default="voutputs.csv")
+    parser.add8argument("--sinput", type=str, default="sensinputs.csv")
     parser.add_argument("--prediction_file", type=str)
-    parser.add_argument("--model", type=str)
+    parser.add_argument("--model", type=str, default=str("model" + str(time.time())))
     parser.add_argument("--axis", type=str)
     parser.add_argument("--bxis", type=str)
     args, _ = parser.parse_known_args()
@@ -378,6 +380,7 @@ if __name__ == "__main__":
     vinput = args.vinput
     toutput = args.toutput
     voutput = args.voutput
+    sinput = args.sinput
     model = args.model
     axis = args.axis
     bxis = args.bxis
@@ -828,7 +831,7 @@ if __name__ == "__main__":
         with open(model, "rb") as file:
             sm = pickle.load(file)
 
-        df = pd.read_csv(vinput, nrows=1)
+        df = pd.read_csv(sinput, nrows=1)
         df = df.replace({"fin_material": material, "electrode_material": material})
         
         dic = df.to_dict()

@@ -1,4 +1,11 @@
 {
     "python-envs.defaultEnvManager": "ms-python.python:venv",
-    "python-envs.defaultPackageManager": "ms-python.python:pip"
+    "python-envs.defaultPackageManager": "ms-python.python:pip",
+    "python.analysis.extraPaths": [
+        "C:/Users/theel/prog/lib/gawain/src"
+    ],
+    "terminal.integrated.env.windows": {
+        "PYTHONPATH": "C:/Users/theel/prog/lib/gawain/src"
+    },
+    "python.envFile": "C:/Users/theel/prog/.env"
 }
