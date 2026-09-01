@@ -32,8 +32,8 @@ from smt.sampling_methods import LHS
 
 from smt_explainability import ShapFeatureImportanceDisplay, ShapDisplay
 
-DIR = "C:/Users/theel/prog/stagesafran/simu"
-PLOTS = "C:/Users/theel/Desktop/plots/XIA"
+from config import DIR, PLOTS
+
 
 os.chdir(DIR)
 
@@ -365,7 +365,7 @@ def parse_arg():
     parser.add_argument("--toutput", type=str, default="toutputs.csv")
     parser.add_argument("--vinput", type=str, default="vinputs.csv")
     parser.add_argument("--voutput", type=str, default="voutputs.csv")
-    parser.add8argument("--sinput", type=str, default="sensinputs.csv")
+    parser.add_argument("--sinput", type=str, default="sensinputs.csv")
     parser.add_argument("--prediction_file", type=str)
     parser.add_argument("--model", type=str, default=str("model" + str(time.time())))
     parser.add_argument("--axis", type=str)

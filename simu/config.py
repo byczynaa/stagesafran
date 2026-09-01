@@ -18,3 +18,8 @@ if SMT_OPTIM_PATH not in sys.path:
 
 if GAWAIN_PATH not in sys.path:
     sys.path.insert(0, GAWAIN_PATH)
+
+DIR = '/Users/eliocairoli/codes/stagesafran/simu'
+PLOTS = '/Users/eliocairoli/Desktop/plots/XIA'
+TABLES = '/Users/eliocairoli/codes/stagesafran/simu/tables'
+GAWAIN_TMP = "/Users/eliocairoli/codes/stagesafran/gawain_tmp"

@@ -37,10 +37,9 @@ from gawain.io import Reader
 from gawain.fluxes_masked import SolidMaskHLLFluxer
 # ──────────────────────────────────────────────────────────────────────────
 
-DIR = 'C:/Users/theel/prog/stagesafran/simu'
-TABLES = 'C:/Users/theel/prog/stagesafran/simu/tables'
-GAWAIN_TMP = "C:/Users/theel/prog/stagesafran/gawain_tmp"
-PLOTS = "C:/Users/theel/Desktop/plots"
+from config import DIR, TABLES, GAWAIN_TMP, PLOTS
+
+
 
 LOG_KEYS = [
     "B", "fin_thickness", "N_fins", "fin_width", "fin_spacing", "fin_material", "electrode_material",
