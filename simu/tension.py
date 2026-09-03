@@ -109,18 +109,17 @@ class ArcSimulation:
         self.mat_f = MATERIALS[
             params.get("fin_material", params["electrode_material"])
         ]
-        # runner_thickness : distance en x entre l'entrée (x=0) et le début des ailettes/électrodes.
-        # Utilisé comme position de départ x_start dans le masque d'ailettes.
         self.runner_thickness = params.get("runner_thickness", params.get("fin_x_start", 0.020))
-        self.SIG_ARC = 1e-3   # [m] largeur gaussienne Jz — UNE SEULE définition
+        self.SIG_ARC = 1e-3
 
         self.sigma_plasma = load_sigma_table(os.path.join(TABLES, "plasma_sigma.txt"))
-        self.rho_plasma   = load_rho_table(  os.path.join(TABLES, "density.txt"))
-        self.nec_plasma   = load_nec_table(  os.path.join(TABLES, "NEC.txt"))
+        self.rho_plasma   = load_rho_table(os.path.join(TABLES, "density.txt"))
+        self.nec_plasma   = load_nec_table(os.path.join(TABLES, "NEC.txt"))
 
-        self._tmpdir   = "gawain_tmp"
-        os.makedirs(self._tmpdir, exist_ok=True)
+        # Sous-dossier UNIQUE par run
         self._run_name = run_name
+        self._tmpdir   = os.path.join(GAWAIN_TMP, f"run_{run_name}")
+        os.makedirs(self._tmpdir, exist_ok=True)
 
         self._T         = None
         self._V         = None
@@ -298,8 +297,8 @@ class ArcSimulation:
     def _make_source_function(self):
         SIGMA_FLOOR = 1.0
         fin_mask    = self._fin_mask
-        start_ratio = self.p.get("fins_start_ratio", 0.5)
-        x_start     = start_ratio * self.Lx
+        #start_ratio = self.p.get("fins_start_ratio", 0.5) pas utile ici, on prend le x_start au début des a
+        x_start     = self.runner_thickness
         gamma, cv   = 5.0 / 3.0, 1e4
         I_arc       = self.p["I"]
         B_ext       = self.p["B"]
@@ -379,9 +378,8 @@ class ArcSimulation:
             self._arc_v_history.append(v_arc)
             self._arc_t_history.append(t)
 
-            if x0 > x_start and self._n_fins_crossed == 0:
+            if x0 > x_start:
                 self._n_fins_crossed = 1
-
             return dU
 
         return source_fn
@@ -595,7 +593,7 @@ class ArcSimulation:
 
             clock.tick(dt)
         
-        logs_name = "physics_log_" + self._run_name + ".txt"
+        logs_name = os.path.join(self._tmpdir, f"physics_log_{self._run_name}.txt")
 
         self.reader = Reader(h5_path)
         self._load()
@@ -617,20 +615,22 @@ class ArcSimulation:
     # ── Nettoyage ─────────────────────────────────────────────────────────
 
     def cleanup(self):
-        h5_path = os.path.join(self._tmpdir, f"{self._run_name}.h5")
+        # 1. Fermer le handle reader si possible
         try:
             if self.reader is not None:
-                self.reader.close()
+                if hasattr(self.reader, 'close'):
+                    self.reader.close()
+                elif hasattr(self.reader, 'file') and hasattr(self.reader.file, 'close'):
+                    self.reader.file.close()
         except Exception:
             pass
+
+        # 2. Supprimer l'intégralité du dossier isolé
+        import shutil
         try:
-            if os.path.exists(h5_path):
-                os.remove(h5_path)
+            shutil.rmtree(self._tmpdir, ignore_errors=True)
         except Exception:
-            try:
-                os.rename(h5_path, h5_path + f".bak.{int(time.time())}")
-            except Exception:
-                pass
+            pass
 
     # ── Accesseurs ────────────────────────────────────────────────────────
 
@@ -1098,10 +1098,9 @@ class ArcSimulation:
         ax_geom.set_ylabel("y [mm]", fontsize=11)
         ax_geom.legend(loc="upper right", fontsize="large")
 
-        out_dir = "../../../Desktop/plots"
+        out_dir = os.path.join(os.path.expanduser("~"), "Desktop", "plots")
         os.makedirs(out_dir, exist_ok=True)
-        os.chdir(out_dir)
-        fig.savefig("geometry.eps", format="eps", bbox_inches="tight")
+        fig.savefig(os.path.join(out_dir, "geometry.eps"), format="eps", bbox_inches="tight")
         plt.show()
         
     def plot_animation(self, frames, vxf, vyf, Tmax, map_int, t_max, n_dumps):
@@ -1284,7 +1283,7 @@ class ArcSimulation:
             blit=False
         )
 
-        gif_path = f"animation_{self._run_name}_{int(time.time())}.gif"
+        gif_path = os.path.join(self._tmpdir, f"animation_{self._run_name}_{int(time.time())}.gif")
         writer = PillowWriter(fps=2)
         ani.save(gif_path, writer=writer, dpi=120)
 

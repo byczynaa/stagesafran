@@ -53,7 +53,7 @@ def pilot(name, run_name):
 
         for i, row in df.iterrows():
             params = row.to_dict()
-            out = compute(params, run_name)
+            out = compute(params, f"{run_name}_row{i}")
             writer.writerow(out)
             file.flush()
 
@@ -72,9 +72,9 @@ if __name__ == "__main__":
     filename = args.filename
     run_name = args.run_name
 
-    path_name = "/Users/eliocairoli/codes/stagesafran/simu/gawain_tmp" + str(run_name) + ".h5"
-    if os.path.isfile(path_name):
-        raise FileExistsError(f"Le run name a déjà été utilisé, utilisez un autre run name")
+    run_dir = os.path.join(GAWAIN_TMP, f"run_{run_name}")
+    if os.path.isdir(run_dir):
+        raise FileExistsError(f"Le run name '{run_name}' a déjà un dossier en cours dans gawain_tmp.")
 
     if mode == "gen":
         # Génération d'échantillons valides selon les contraintes géométriques couplées
@@ -118,13 +118,6 @@ if __name__ == "__main__":
         print(f"Génération terminée : {size} échantillons valides enregistrés dans {filename}")
 
     if mode == "batch":
-        for file in os.listdir(GAWAIN_TMP):
-            file_path = os.path.join(GAWAIN_TMP, file)
-            try:
-                if os.path.isfile(file_path): os.remove(file_path)
-            except Exception as e:
-                print(f"Impossible de supprimer {file}: {e}")
-                
         pilot(filename, run_name)
 
     if mode == "anim":
