@@ -13,9 +13,8 @@ from matplotlib import cm
 from matplotlib.ticker import LinearLocator
 
 import pickle
-import seaborn as sns
 
-
+import smt
 import smt.design_space as ds
 
 from smt.applications.mixed_integer import (
@@ -360,14 +359,15 @@ def build_dataset(input_file, output_file, size=None):
 
 def parse_arg():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", type=str, choices=['train', 'train_cont_relax_hyper', 'train_gower', 'n_starts', 'mcmc', 'cont_relax', 'compare_cont_relax', 'likelihood', 'threed','predict','verify', 'influence_electrode', 'influence_fin', 'shap', 'corr'])
+    parser.add_argument("--mode", type=str, choices=['train', 'train_cont_relax_hyper', 'train_gower', 'n_starts', 'mcmc', 'cont_relax', 'compare_cont_relax', 'likelihood', 'threed','predict', 'loss', 'verify', 'sensibility', 'influence_electrode', 'influence_fin', 'shap', 'corr'])
     parser.add_argument("--tinput", type=str, default="tinputs.csv")
     parser.add_argument("--toutput", type=str, default="toutputs.csv")
     parser.add_argument("--vinput", type=str, default="vinputs.csv")
     parser.add_argument("--voutput", type=str, default="voutputs.csv")
-    parser.add_argument("--sinput", type=str, default="sensinputs.csv")
+    parser.add_argument("--sensinput", type=str, default="sensinputs.csv")
+    parser.add_argument("--sensoutput", type=str, default="sensoutputs.csv")
     parser.add_argument("--prediction_file", type=str)
-    parser.add_argument("--model", type=str, default=str("model" + str(time.time())))
+    parser.add_argument("--model", type=str)
     parser.add_argument("--axis", type=str)
     parser.add_argument("--bxis", type=str)
     args, _ = parser.parse_known_args()
@@ -380,7 +380,8 @@ if __name__ == "__main__":
     vinput = args.vinput
     toutput = args.toutput
     voutput = args.voutput
-    sinput = args.sinput
+    sensinput = args.sensinput
+    sensoutput = args.sensoutput
     model = args.model
     axis = args.axis
     bxis = args.bxis
@@ -817,6 +818,50 @@ if __name__ == "__main__":
         Y = y_flat.reshape(X1.shape)
         surf = ax.plot_surface(X1, X2, Y, cmap=cm.coolwarm, linewidth=0, antialiased=False)
         plt.show()
+
+    elif mode == "loss":
+
+        sizes = [10, 15, 20, 25, 30, 35, 40, 45]
+
+        losses = []
+        losses_prc = []
+
+        for idx, s in enumerate(sizes):
+
+            sm = MixedIntegerKrigingModel(
+                surrogate=KRG(
+                    design_space=design_space,
+                    categorical_kernel=MixIntKernelType.CONT_RELAX,
+                    n_start=25,
+                )
+            )
+
+            xt, yt = build_dataset("tinputs45.csv", "toutputs45.csv", s)
+            xv, yv = build_dataset("vinputs15.csv", "voutputs15.csv")
+
+            sm.set_training_values(xt, yt)
+            sm.train()
+
+            y_pred = sm.predict_values(xv)
+
+            losses.append(MSE(y_pred, yv))
+            losses_prc.append(np.mean(abs(yv-y_pred)/yv))
+
+
+        fig, ax = plt.subplots(2)
+
+        ax[0].plot(sizes, losses)
+        ax[1].plot(sizes, losses_prc)
+
+        plt.show()
+
+
+
+
+
+
+        
+
     
     elif mode == "verify":
         state = State(space_obj)
@@ -827,11 +872,51 @@ if __name__ == "__main__":
         prediction = sm.predict_values(xt)
         print(f"MSE : {MSE(yt.ravel(), prediction.ravel())}")
 
+    elif mode == "sensibility":
+        xt, yt = build_dataset(tinput, toutput)
+        xv, yv = build_dataset(sensinput, sensoutput)
+
+        if model:
+            with open(model, "rb") as file:
+                sm = pickle.load(file)
+        else:
+            sm = MixedIntegerKrigingModel(
+                surrogate=KRG(
+                    design_space=design_space,
+                    categorical_kernel=MixIntKernelType.CONT_RELAX,
+                    n_starts=25,
+                )
+            )
+
+        x_ly = np.linspace(Ly.interval[0], Ly.interval[1], 100)
+
+        axes = []
+        for i in range(len(xt[0])): 
+            if i==3: 
+                axes.append(x_ly)
+            else:
+                axes.append(np.full(100, xt[0][i]))
+
+        x = np.array(axes).T
+        y = sm.predict_values(x)
+        s2 = sm.predict_variances(x)
+
+        fig, ax = plt.subplots(1)
+        ax.plot(xv[:,3], yv, "o")
+        ax.plot(x_ly, y)
+        ax.fill_between(x_ly, np.ravel(y - 1.96 * np.sqrt(s2)), np.ravel(y + 1.96 * np.sqrt(s2)), color="lightgrey")
+
+        ax.set_title(u"Prédictions en fonction de Ly, toutes variables fixe")
+        ax.set_xlabel("Ly (m)")
+        ax.set_ylabel("Tension d'arc (V)")
+
+        plt.show()
+
     elif mode == "influence_electrode":
         with open(model, "rb") as file:
             sm = pickle.load(file)
 
-        df = pd.read_csv(sinput, nrows=1)
+        df = pd.read_csv(sensinput, nrows=1)
         df = df.replace({"fin_material": material, "electrode_material": material})
         
         dic = df.to_dict()
@@ -1080,3 +1165,4 @@ if __name__ == "__main__":
         plt.show()
         plt.close("all")
 
+np
