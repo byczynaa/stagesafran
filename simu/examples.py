@@ -1,3 +1,4 @@
+import os
 import matplotlib.pyplot as plt
 
 import numpy as np
@@ -83,7 +84,9 @@ axs.set_ylabel("y (prédiction)")
 
 axs.set_title("Modèle gaussien")
 
-fig_lin.savefig("")
+fig_lin.savefig(os.path.join(PLOTS, "examples/lin.svg"), format="svg")
+fig_pol.savefig(os.path.join(PLOTS, "examples/pol.svg"), format="svg")
+fig.savefig(os.path.join(PLOTS, "examples/gauss.svg"), format="svg")
 
 plt.legend()
 plt.show()
