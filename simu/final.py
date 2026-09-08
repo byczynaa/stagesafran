@@ -18,6 +18,9 @@ GAWAIN_TMP = "C:/Users/theel/prog/stagesafran/simu/gawain_tmp"
 
 I_CONSTANT = 200  # Courant constant maintenu pour le batch
 
+#def distance(p1, p2):
+    
+
 def pilot(name, run_name):
     try:
         df = pd.read_csv(name, dtype={'I': float, 'B': float})
@@ -79,7 +82,7 @@ def pilot2(df, run_name):
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", type=str, choices=['gen', 'batch', 'anim'], default='anim')
+    parser.add_argument("--mode", type=str, choices=['gen', 'genv', 'batch', 'anim'], default='anim')
     parser.add_argument("--filename", type=str, default="train_inputs9.csv")
     parser.add_argument("--run_name", type=str)
     parser.add_argument("--seed", type=int, default=42)
@@ -157,7 +160,6 @@ if __name__ == "__main__":
 
         df.to_csv(filename, index=False)
         print(f"Génération terminée : {size} échantillons valides enregistrés dans {filename}")
-        
 
     if mode == "anim":
         if not run_name:

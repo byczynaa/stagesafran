@@ -95,23 +95,27 @@ def build_csv(x : np.array, name):
     df.insert(loc=0, column="I", value=200)
     df.to_csv(name, index=False)
 
+def genv(filename, n):
+    df = pd.read_csv(filename)
 
+    for idx, row in df.iterrows():
+        print(row)
 
-# df_random = generate_random_dataset(10)
-# df_random.to_csv("doe_random.csv", index=False, sep=",")
+    xt_crude, _ = design_space.sample_valid_x(1000)
 
-x_lhs = generate_lhs_data(10)
-build_csv(x_lhs, "doe_lhs_inputs.csv")
+    rt_sampled = xt_crude[:, 1]
+    Lx_sampled = xt_crude[:, 2]
+    Ly_sampled = xt_crude[:, 3]
+    N_fins = xt_crude[:, 4]
+    fin_width = xt_crude[:, 5]
+    fin_spacing = xt_crude[:, 6]
 
+    mask_x = (N_fins)
+    valid_geometry = (N_fins * fin_width + (N_fins - 1) * fin_spacing) < Ly_sampled
+    valid_runner = rt_sampled < Lx_sampled
+        
+    valid_total = valid_geometry & valid_runner
+    xt_filtered = xt_crude[valid_total]
+    xt = xt_filtered[:100]
 
-
-
-# # Génération des 20 lignes pour l'entraînement et 20 pour la validation
-# df_train = generate_random_dataset(20)
-# df_val = generate_random_dataset(20)
-
-# # Sauvegarde des fichiers en utilisant la virgule comme séparateur pour inputs
-# df_train.to_csv("train_inputs.csv", index=False, sep=",")
-# df_val.to_csv("validation_inputs.csv", index=False, sep=",")
-
-# print("Fichiers 'train_inputs.csv' et 'validation_inputs.csv' générés avec succès !")
+genv("inputs.csv")
