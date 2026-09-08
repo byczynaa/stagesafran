@@ -341,7 +341,10 @@ design_space = DesignSpace(
     ]
 )
 
-def from_file(input, output, size=None):
+def from_file(input, output, obj=None, size=None):
+
+    if not obj:
+        obj = "arc_voltage"
     x_df = pd.read_csv(input, sep=",")
     y_df = pd.read_csv(output, sep=",")
 
@@ -349,7 +352,7 @@ def from_file(input, output, size=None):
     y_df = y_df.replace({"fin_material": material, "electrode_material": material})
 
     xt = x_df[list(X_KEYS)].to_numpy().astype(float)
-    yt = y_df["arc_voltage"].to_numpy().astype(float)
+    yt = y_df[obj].to_numpy().astype(float)
 
     if size and size < len(xt):
         indexes = np.random.choice(len(xt), size=size, replace=False)
@@ -391,6 +394,8 @@ def parse_arg():
     parser.add_argument("--sensoutput", type=str, default="sensoutputs.csv")
     parser.add_argument("--prediction_file", type=str)
     parser.add_argument("--model", type=str)
+    parser.add_argument("--obj", type=str, default="arc_voltage")
+    parser.add_argument("--param", type=str)
     parser.add_argument("--axis", type=str)
     parser.add_argument("--bxis", type=str)
     args, _ = parser.parse_known_args()
@@ -406,6 +411,8 @@ if __name__ == "__main__":
     sensinput = args.sensinput
     sensoutput = args.sensoutput
     model = args.model
+    param = args.param
+    obj = args.obj
     axis = args.axis
     bxis = args.bxis
 
@@ -418,7 +425,10 @@ if __name__ == "__main__":
             )
         )
         
-        xt, yt = from_file(tinput, toutput)
+        xt, yt = from_file(tinput, toutput, obj=obj)
+
+        print(len(xt))
+        print(len(yt))
 
         print("--- Diagnostic SMT ---")
         print("Forme de xt :", xt.shape)
@@ -883,14 +893,6 @@ if __name__ == "__main__":
 
         plt.show()
 
-
-
-
-
-
-        
-
-    
     elif mode == "verify":
         state = State(space_obj)
         with open(model, "rb") as file:
@@ -904,6 +906,8 @@ if __name__ == "__main__":
         xt, yt = from_file(tinput, toutput)
         xv, yv = from_file(sensinput, sensoutput)
 
+        params = {"B":B, "runner_thickness":runner_thickness ,"Lx":Lx, "Ly":Ly, "N_fins":N_fins,"fin_width":fin_width,"fin_spacing":fin_spacing,"fin_material":fin_material,"electrode_material":electrode_material}
+
         if model:
             with open(model, "rb") as file:
                 sm = pickle.load(file)
@@ -915,13 +919,13 @@ if __name__ == "__main__":
                     n_starts=25,
                 )
             )
-
-        x_ly = np.linspace(Ly.interval[0], Ly.interval[1], 100)
+        var = params[param]
+        x_var = np.linspace(var.interval[0], var.interval[1], 100)
 
         axes = []
         for i in range(len(xt[0])): 
             if i==3: 
-                axes.append(x_ly)
+                axes.append(x_var)
             else:
                 axes.append(np.full(100, xt[0][i]))
 
@@ -930,13 +934,12 @@ if __name__ == "__main__":
         s2 = sm.predict_variances(x)
 
         fig, ax = plt.subplots(1)
-        ax.plot(xv[:,3], yv, "o")
-        ax.plot(x_ly, y)
-        ax.fill_between(x_ly, np.ravel(y - 1.96 * np.sqrt(s2)), np.ravel(y + 1.96 * np.sqrt(s2)), color="lightgrey")
+        ax.plot(x_var, y)
+        ax.fill_between(x_var, np.ravel(y - 1.96 * np.sqrt(s2)), np.ravel(y + 1.96 * np.sqrt(s2)), color="lightgrey")
 
-        ax.set_title(u"Prédictions en fonction de Ly, toutes variables fixe")
-        ax.set_xlabel("Ly (m)")
-        ax.set_ylabel("Tension d'arc (V)")
+        ax.set_title(f"Valeur de l'objectif en fonction de {param}", fontsize='x-large')
+        ax.set_xlabel(f"{param}", fontsize='x-large')
+        ax.set_ylabel(f"{obj}", fontsize='x-large')
 
         plt.show()
 
@@ -1149,7 +1152,7 @@ if __name__ == "__main__":
             categories_map=categories_map
         )
         os.chdir("../../../Desktop/plots/XIA")
-        # fig_individual = explainer.individual_plot(index=0)
+        fig_individual = explainer.individual_plot(index=0)
         # fig_individual.savefig("individual.eps", format="eps")
 
         #dependence plot
@@ -1174,19 +1177,19 @@ if __name__ == "__main__":
         
 
         #rappel de l'ordre des variables ("B" , "runner_thickness" , "Lx", "Ly", "N_fins" , "fin_width" , "fin_spacing" , "fin_material" , "electrode_material")
-        feature_pairs = [
-            (1, 8),
-            (5, 6) 
-            ]
+        # feature_pairs = [
+        #     (1, 8),
+        #     (5, 6) 
+        #     ]
         
-        fig_interaction = explainer.interaction_plot(
-            feature_pairs,
-            n_color=5,
-            figsize=(10,10)
-        )
-        fig_interaction.savefig("interaction.eps", format="eps")
+        # fig_interaction = explainer.interaction_plot(
+        #     feature_pairs,
+        #     n_color=5,
+        #     figsize=(10,10)
+        # )
+        # fig_interaction.savefig("interaction.eps", format="eps")
         
-        # fig_summary = explainer.summary_plot(figsize=(8,5), n_color=10, include_cat=True)
+        fig_summary = explainer.summary_plot(figsize=(8,5), n_color=10, include_cat=True)
         # fig_summary.savefig("summary.eps", format="eps")
         
         plt.tight_layout()

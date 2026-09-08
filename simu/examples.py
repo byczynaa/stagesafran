@@ -30,14 +30,15 @@ fig_lin, axs_lin = plt.subplots(1, figsize=dimension )
 axs_lin.plot(xt, yt, "o")
 axs_lin.plot(x, y_lin)
 
-axs_lin.set_xlabel("x")
-axs_lin.set_ylabel("y (prédiction)")
+axs_lin.set_xlabel("x", fontsize="x-large")
+axs_lin.set_ylabel("y (prédiction)", fontsize="x-large")
 
 axs_lin.legend(
-    ["Points d'entraînement", "Modèle"]
+    ["Points d'entraînement", "Modèle"],
+    fontsize="x-large"
 )
 
-axs_lin.set_title("Modèle linéaire")
+axs_lin.set_title("Modèle linéaire", fontsize="x-large")
 
 #régression polynomiale
 
@@ -53,10 +54,10 @@ fig_pol, axs_pol = plt.subplots(1, figsize=dimension )
 axs_pol.plot(xt, yt, "o")
 axs_pol.plot(x, y_pol)
 
-axs_pol.set_xlabel("x")
-axs_pol.set_ylabel("y (prédiction)")
+axs_pol.set_xlabel("x", fontsize="x-large")
+axs_pol.set_ylabel("y (prédiction)", fontsize="x-large")
 
-axs_pol.set_title("Modèle polynomial")
+axs_pol.set_title("Modèle polynomial", fontsize="x-large")
 
 
 sm = KRG(theta0=[1e-2])
@@ -76,13 +77,14 @@ axs.fill_between(
     np.ravel(y - 1.96 * np.sqrt(s2)), 
     np.ravel(y + 1.96 * np.sqrt(s2)),
     color="lightgrey",
-    label="intervalle de confiance à 95%"
+    label="intervalle de confiance à 95%",
 )
 
-axs.set_xlabel("x")
-axs.set_ylabel("y (prédiction)")
+axs.set_xlabel("x", fontsize="x-large")
+axs.set_ylabel("y (prédiction)", fontsize="x-large")
 
-axs.set_title("Modèle gaussien")
+axs.set_title("Modèle gaussien", fontsize="x-large")
+axs.legend()
 
 fig_lin.savefig(os.path.join(PLOTS, "examples/lin.svg"), format="svg")
 fig_pol.savefig(os.path.join(PLOTS, "examples/pol.svg"), format="svg")
