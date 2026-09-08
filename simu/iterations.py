@@ -35,7 +35,7 @@ axs.fill_between(
 axs.set_xlabel("x")
 axs.set_ylabel("y")
 axs.legend(
-    ["Training data", "Prediction", "Confidence Interval 95%"],
+    ["Données d'entrainement", "Prediction", "Confidence Interval 95%"],
     loc="lower right",
 )
 
