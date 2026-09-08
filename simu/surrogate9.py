@@ -34,6 +34,7 @@ from smt_explainability import ShapFeatureImportanceDisplay, ShapDisplay
 from config import DIR, PLOTS
 
 
+
 os.chdir(DIR)
 
 # Passage à 9 dimensions : Ajout explicite de Lx et Ly
@@ -61,9 +62,9 @@ design_space = ds.DesignSpace(
     [
         ds.FloatVariable(0.005, 0.05),     # 0: B [T]
         ds.FloatVariable(0.01, 0.02),      # 1: runner_thickness [m]
-        ds.FloatVariable(0.005, 0.05),     # 7: Lx [m]
+        ds.FloatVariable(0.015, 0.05),     # 7: Lx [m]
         ds.FloatVariable(0.005, 0.05),     # 8: Ly [m]
-        ds.IntegerVariable(1, 10),         # 2: N_fins
+        ds.IntegerVariable(1, 7),         # 2: N_fins
         ds.FloatVariable(0.0005, 0.005),   # 3: fin_width [m]
         ds.FloatVariable(0.001, 0.01),     # 4: fin_spacing [m]
         ds.CategoricalVariable(["copper", "tungsten", "steel"]), # 5: fin_material
@@ -340,9 +341,9 @@ design_space = DesignSpace(
     ]
 )
 
-def build_dataset(input_file, output_file, size=None):
-    x_df = pd.read_csv(input_file, sep=",")
-    y_df = pd.read_csv(output_file, sep=",")
+def from_file(input, output, size=None):
+    x_df = pd.read_csv(input, sep=",")
+    y_df = pd.read_csv(output, sep=",")
 
     x_df = x_df.replace({"fin_material": material, "electrode_material": material})
     y_df = y_df.replace({"fin_material": material, "electrode_material": material})
@@ -356,6 +357,28 @@ def build_dataset(input_file, output_file, size=None):
         yt = yt[indexes]
 
     return xt, yt
+
+def from_df(x_df, y_df, size=None):
+    #mesure préventive au cas où les valeurs de variables catégorielles ne sont pas remplacées par leurs valeurs (int)
+    x_df = x_df.replace({"fin_material": material, "electrode_material": material})
+    y_df = y_df.replace({"fin_material": material, "electrode_material": material})
+
+    x = x_df[list(X_KEYS)].to_numpy().astype(float)
+    y = y_df["arc_voltage"].to_numpy().astype(float)
+
+    if size and size < len(x):
+        indexes = np.random.choice(len(x),size=size, replace=False)
+        x = x[indexes]
+        y = y[indexes]
+
+    return x, y
+
+
+
+
+
+
+
 
 def parse_arg():
     parser = argparse.ArgumentParser()
@@ -395,7 +418,7 @@ if __name__ == "__main__":
             )
         )
         
-        xt, yt = build_dataset(tinput, toutput)
+        xt, yt = from_file(tinput, toutput)
 
         print("--- Diagnostic SMT ---")
         print("Forme de xt :", xt.shape)
@@ -459,6 +482,10 @@ if __name__ == "__main__":
 
         plt.show()
 
+        # Affiche les theta optimisés pour chaque variable
+        print("Optimal thetas :", sm._surrogate.optimal_theta)
+        print("Log10(thetas)  :", np.log10(sm._surrogate.optimal_theta))
+
     elif mode == "train_cont_relax_hyper":
         sm = MixedIntegerKrigingModel(
             surrogate=KRG(
@@ -469,7 +496,7 @@ if __name__ == "__main__":
             )
         )
         
-        xt, yt = build_dataset(tinput, toutput)
+        xt, yt = from_file(tinput, toutput)
 
         print("--- Diagnostic SMT ---")
         print("Forme de xt :", xt.shape)
@@ -491,7 +518,7 @@ if __name__ == "__main__":
             )
         )
         
-        xt, yt = build_dataset(tinput, toutput)
+        xt, yt = from_file(tinput, toutput)
 
         print("--- Diagnostic SMT ---")
         print("Forme de xt :", xt.shape)
@@ -514,8 +541,8 @@ if __name__ == "__main__":
         for n_idx in range(len(n_starts)):
             for idx, l in enumerate(lengths):
                 for it in range(nmb_its):
-                    xt, yt = build_dataset(tinput, toutput, l)
-                    xv, yv = build_dataset(vinput, voutput)
+                    xt, yt = from_file(tinput, toutput, l)
+                    xv, yv = from_file(vinput, voutput)
 
                     sm_classical = MixedIntegerKrigingModel(
                         surrogate=KRG(
@@ -562,8 +589,8 @@ if __name__ == "__main__":
 
         for idx, l in enumerate(lengths):
             for it in range(nmb_its):
-                xt, yt = build_dataset(tinput, toutput, l)
-                xv, yv = build_dataset(vinput, voutput)
+                xt, yt = from_file(tinput, toutput, l)
+                xv, yv = from_file(vinput, voutput)
 
                 sm_classical = MixedIntegerKrigingModel(
                     surrogate=KRG(
@@ -644,8 +671,8 @@ if __name__ == "__main__":
             for idx, l in enumerate(lengths):
                 for it in range(nmb_its):
                     np.random.seed(it + 42)
-                    xt, yt = build_dataset(tinput, toutput, l)
-                    xv, yv = build_dataset(vinput, voutput)
+                    xt, yt = from_file(tinput, toutput, l)
+                    xv, yv = from_file(vinput, voutput)
 
                     #surrogate model qui utilise le noyau GOWER
                     sm_gower = MixedIntegerKrigingModel(
@@ -803,7 +830,7 @@ if __name__ == "__main__":
                 n_start=20,
             )
         )
-        xt, yt = build_dataset(tinput, toutput, 5)
+        xt, yt = from_file(tinput, toutput, 5)
         plot_likelihood(sm, xt, yt, 1)
 
     elif mode == "threed":
@@ -820,8 +847,7 @@ if __name__ == "__main__":
         plt.show()
 
     elif mode == "loss":
-
-        sizes = [10, 15, 20, 25, 30, 35, 40, 45]
+        sizes = [15, 20, 25, 30, 35, 40, 45, 50, 55]
 
         losses = []
         losses_prc = []
@@ -831,13 +857,15 @@ if __name__ == "__main__":
             sm = MixedIntegerKrigingModel(
                 surrogate=KRG(
                     design_space=design_space,
-                    categorical_kernel=MixIntKernelType.CONT_RELAX,
-                    n_start=25,
+                    categorical_kernel=MixIntKernelType.GOWER,
+                    n_start=40,
+                    eval_noise=True,
                 )
             )
 
-            xt, yt = build_dataset("tinputs45.csv", "toutputs45.csv", s)
-            xv, yv = build_dataset("vinputs15.csv", "voutputs15.csv")
+
+            xt, yt = from_file("tinputs.csv", "toutputs.csv", s)
+            xv, yv = from_file("vinputs.csv", "voutputs.csv")
 
             sm.set_training_values(xt, yt)
             sm.train()
@@ -848,7 +876,7 @@ if __name__ == "__main__":
             losses_prc.append(np.mean(abs(yv-y_pred)/yv))
 
 
-        fig, ax = plt.subplots(2)
+        fig, ax = plt.subplots(1,2)
 
         ax[0].plot(sizes, losses)
         ax[1].plot(sizes, losses_prc)
@@ -868,13 +896,13 @@ if __name__ == "__main__":
         with open(model, "rb") as file:
             sm = pickle.load(file)
     
-        xt, yt = build_dataset(vinput, voutput)
+        xt, yt = from_file(vinput, voutput)
         prediction = sm.predict_values(xt)
         print(f"MSE : {MSE(yt.ravel(), prediction.ravel())}")
 
     elif mode == "sensibility":
-        xt, yt = build_dataset(tinput, toutput)
-        xv, yv = build_dataset(sensinput, sensoutput)
+        xt, yt = from_file(tinput, toutput)
+        xv, yv = from_file(sensinput, sensoutput)
 
         if model:
             with open(model, "rb") as file:
@@ -1077,7 +1105,7 @@ if __name__ == "__main__":
                     n_start=20,
                 )
             )
-            xt, yt = build_dataset(tinput, toutput)
+            xt, yt = from_file(tinput, toutput)
             sm.set_training_values(xt, yt)
             sm.train()
 
@@ -1102,8 +1130,8 @@ if __name__ == "__main__":
             }
 
 
-        xt, yt = build_dataset(tinput, toutput)
-        xv, yv = build_dataset(vinput, voutput)
+        xt, yt = from_file(tinput, toutput)
+        xv, yv = from_file(vinput, voutput)
 
         feature_importance = ShapFeatureImportanceDisplay.from_surrogate_model(
             loaded_model,
