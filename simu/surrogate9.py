@@ -386,8 +386,8 @@ def from_df(x_df, y_df, size=None):
 def parse_arg():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", type=str, choices=['train', 'train_cont_relax_hyper', 'train_gower', 'n_starts', 'mcmc', 'cont_relax', 'compare_cont_relax', 'likelihood', 'threed','predict', 'loss', 'verify', 'sensibility', 'influence_electrode', 'influence_fin', 'shap', 'corr'])
-    parser.add_argument("--tinput", type=str, default="tinputs.csv")
-    parser.add_argument("--toutput", type=str, default="toutputs.csv")
+    parser.add_argument("--tinput", type=str, default="inputs.csv")
+    parser.add_argument("--toutput", type=str, default="outputs.csv")
     parser.add_argument("--vinput", type=str, default="vinputs.csv")
     parser.add_argument("--voutput", type=str, default="voutputs.csv")
     parser.add_argument("--sensinput", type=str, default="sensinputs.csv")
@@ -857,7 +857,7 @@ if __name__ == "__main__":
         plt.show()
 
     elif mode == "loss":
-        sizes = [15, 20, 25, 30, 35, 40, 45, 50, 55]
+        sizes = [55, 65, 75, 85, 95]
 
         losses = []
         losses_prc = []
@@ -867,20 +867,23 @@ if __name__ == "__main__":
             sm = MixedIntegerKrigingModel(
                 surrogate=KRG(
                     design_space=design_space,
-                    categorical_kernel=MixIntKernelType.GOWER,
+                    categorical_kernel=MixIntKernelType.CONT_RELAX,
                     n_start=40,
                     eval_noise=True,
                 )
             )
 
 
-            xt, yt = from_file("tinputs.csv", "toutputs.csv", s)
-            xv, yv = from_file("vinputs.csv", "voutputs.csv")
+            xt, yt = from_file("inputs.csv", "outputs.csv", "arc_voltage",s)
+            xv, yv = from_file("vinputs.csv", "voutputs.csv", "arc_voltage")
 
             sm.set_training_values(xt, yt)
             sm.train()
 
             y_pred = sm.predict_values(xv)
+
+            for idx, val in enumerate(yv):
+                print(f"prédiction : {y_pred[idx]} et valeur réelle : {val}")
 
             losses.append(MSE(y_pred, yv))
             losses_prc.append(np.mean(abs(yv-y_pred)/yv))
@@ -1196,4 +1199,3 @@ if __name__ == "__main__":
         plt.show()
         plt.close("all")
 
-np
