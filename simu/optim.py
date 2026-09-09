@@ -688,12 +688,12 @@ if __name__ == "__main__":
                     except ValueError:
                         continue
 
-        tensions = np.array(tensions)
-        pressures = np.array(pressures)
-        X = np.array(X_list)
+        tensions = np.array(tensions)[:70]
+        pressures = np.array(pressures)[:70]
+        X = np.array(X_list)[:70]
 
         # Construction de la courbe de convergence cumulée (best-so-far)
-        cstr = 2.7  # Seuil de contrainte sur la pression maximale
+        cstr = 3.6  # Seuil de contrainte sur la pression maximale
 
         arr_best = []
         arr_best_feasible = []
@@ -713,32 +713,33 @@ if __name__ == "__main__":
         iterations = np.arange(1, len(tensions) + 1)
 
         # Tracé des figures
-        fig, ax = plt.subplots(1, 2, figsize=(12, 5))
+        plt.rcParams['svg.fonttype'] = 'none' 
+        fig, ax = plt.subplots(1, 2, figsize=(16, 7))
 
         # Graphe 1 : Convergence de l'optimisation
-        ax[0].plot(iterations, arr_best, "--", color="#1f77b4", lw=2, label="Best tension")
-        ax[0].plot(iterations, arr_best_feasible, "-", color="#2ca02c", lw=2.5, label=f"Best feasible tension (P < 2.7)")
-        ax[0].set_xlabel("Number of iteration")
-        ax[0].set_ylabel("Arc Voltage [V]")
-        ax[0].set_title("Convergence graph")
+        ax[0].plot(iterations, arr_best, "--", color="#1f77b4", lw=2, label="Meilleure tension")
+        ax[0].plot(iterations, arr_best_feasible, "-", color="#2ca02c", lw=2.5, label=f"Meilleure tension admissible")
+        ax[0].set_xlabel(r"$Nombre~d'it\acute{e}rations$", fontsize="large")
+        ax[0].set_ylabel("Tension d'Arc (V)", fontsize="large")
+        ax[0].set_title("Courbe de convergence", fontsize="large")
         ax[0].grid(True, linestyle=":", alpha=0.6)
-        ax[0].legend(loc="lower right")
+        ax[0].legend(loc="lower right", fontsize="large")
 
         # Graphe 2 : Espace des objectifs & Respect des contraintes
         is_feasible = pressures < cstr
 
-        ax[1].scatter(pressures[is_feasible], tensions[is_feasible], color="#2ca02c", alpha=0.8, edgecolors='k', label="Feasible solution")
-        ax[1].scatter(pressures[~is_feasible], tensions[~is_feasible], color="#d62728", alpha=0.8, edgecolors='k', label="Solution violating the constraint")
-        ax[1].axvline(cstr, color="black", linestyle="--", lw=1.5, label=f"Limit of constraint P = 2.7")
+        ax[1].scatter(pressures[is_feasible], tensions[is_feasible], color="#2ca02c", alpha=0.8, edgecolors='k', label="Solutions admissibles")
+        ax[1].scatter(pressures[~is_feasible], tensions[~is_feasible], color="#d62728", alpha=0.8, edgecolors='k', label="Solutions non admissible")
+        ax[1].axvline(cstr, color="black", linestyle="--", lw=1.5, label=f"Seuil contrainte (3.6 Bar)")
 
-        ax[1].set_xlabel("Wall Pressure Max")
-        ax[1].set_ylabel("Arc Voltage [V]")
-        ax[1].set_title("Distribution of the voltages and maximum wall pressure")
+        ax[1].set_xlabel("Pression maximale au mur (Bar)", fontsize="large")
+        ax[1].set_ylabel("Tension d'arc (V)", fontsize="large")
+        ax[1].set_title(r"$Distribution~tension/pression$")
         ax[1].grid(True, linestyle=":", alpha=0.6)
-        ax[1].legend(loc="best")
+        ax[1].legend(loc="lower right", fontsize="large")
 
         os.chdir("../../../Desktop/plots/convergence")
-        fig.savefig("convergence_" + run_name + ".eps", format="eps")
+        fig.savefig("convergence_" + run_name + ".svg", dpi=300, format="svg", bbox_inches="tight")
         plt.tight_layout()
         plt.show()
 
