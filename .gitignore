@@ -1,0 +1,12 @@
+# OS & Python artifacts
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Large temporary simulation outputs & logs
+gawain_tmp/
+simu/logs/gawain_tmp/
+*.h5
+*.log

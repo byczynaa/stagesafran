@@ -1007,88 +1007,60 @@ class ArcSimulation:
             **line_kwargs,
         )
 
-        # Flèche w_fin
-        ax_geom.annotate(
-            "",
-            xy=(x_dim, y_fin_bottom),
-            xytext=(x_dim, y_fin_top),
-            arrowprops=dict(
-                arrowstyle="<->",
-                color="darkorange",
-                lw=2.0,
-                shrinkA=0,
-                shrinkB=0,
-                mutation_scale=10,
-            ),
-            zorder=12,
-        )
-        ax_geom.text(
-            x_dim + 0.015 * Lx_mm,
-            (y_fin_bottom + y_fin_top) / 2,
-            r"$\mathbf{w}_{\mathbf{fin}}$",
-            va="center",
-            ha="left",
-            color="darkorange",
-            fontsize=11,
-            weight="bold",
-            zorder=12,
-        )
+        # # Flèche w_fin
+        # ax_geom.annotate(
+        #     "",
+        #     xy=(x_dim, y_fin_bottom),
+        #     xytext=(x_dim, y_fin_top),
+        #     arrowprops=dict(
+        #         arrowstyle="<->",
+        #         color="darkorange",
+        #         lw=2.0,
+        #         shrinkA=0,
+        #         shrinkB=0,
+        #         mutation_scale=10,
+        #     ),
+        #     zorder=12,
+        # )
+        # ax_geom.text(
+        #     x_dim + 0.015 * Lx_mm,
+        #     (y_fin_bottom + y_fin_top) / 2,
+        #     r"$\mathbf{w}_{\mathbf{fin}}$",
+        #     va="center",
+        #     ha="left",
+        #     color="darkorange",
+        #     fontsize=11,
+        #     weight="bold",
+        #     zorder=12,
+        # )
 
-        # Flèche s_fin
-        ax_geom.annotate(
-            "",
-            xy=(x_dim, y_fin_top),
-            xytext=(x_dim, y_next_fin_bottom),
-            arrowprops=dict(
-                arrowstyle="<->",
-                color="purple",
-                lw=2.0,
-                shrinkA=0,
-                shrinkB=0,
-                mutation_scale=10,
-            ),
-            zorder=12,
-        )
-        ax_geom.text(
-            x_dim + 0.015 * Lx_mm,
-            (y_fin_top + y_next_fin_bottom) / 2,
-            r"$\mathbf{s}_{\mathbf{fin}}$",
-            va="center",
-            ha="left",
-            color="purple",
-            fontsize=11,
-            weight="bold",
-            zorder=12,
-        )
+        # # Flèche s_fin
+        # ax_geom.annotate(
+        #     "",
+        #     xy=(x_dim, y_fin_top),
+        #     xytext=(x_dim, y_next_fin_bottom),
+        #     arrowprops=dict(
+        #         arrowstyle="<->",
+        #         color="purple",
+        #         lw=2.0,
+        #         shrinkA=0,
+        #         shrinkB=0,
+        #         mutation_scale=10,
+        #     ),
+        #     zorder=12,
+        # )
+        # ax_geom.text(
+        #     x_dim + 0.015 * Lx_mm,
+        #     (y_fin_top + y_next_fin_bottom) / 2,
+        #     r"$\mathbf{s}_{\mathbf{fin}}$",
+        #     va="center",
+        #     ha="left",
+        #     color="purple",
+        #     fontsize=11,
+        #     weight="bold",
+        #     zorder=12,
+        # )
 
-        # =========================================================================
-        # 7. VECTEUR CHAMP MAGNÉTIQUE B
-        # =========================================================================
-        xB = runner_mm * 0.45 if runner_mm > 0 else 0.15 * Lx_mm
-        yB = 0.5 * Ly_mm
-
-        circle_radius = 0.022 * Ly_mm
-        b_circle = plt.Circle(
-            (xB, yB), circle_radius, color="black", fill=False, lw=2.2, zorder=12
-        )
-        b_dot = plt.Circle((xB, yB), circle_radius * 0.25, color="black", zorder=12)
-        ax_geom.add_patch(b_circle)
-        ax_geom.add_patch(b_dot)
-
-        ax_geom.text(
-            xB + 0.03 * Lx_mm,
-            yB,
-            r"$\mathbf{B} = B_z\,\mathbf{\hat{e}}_z$",
-            va="center",
-            ha="left",
-            color="black",
-            fontsize=11,
-            weight="bold",
-            bbox=dict(
-                boxstyle="round,pad=0.25", facecolor="white", edgecolor="black", lw=1.0
-            ),
-            zorder=12,
-        )
 
         # Ajustement des marges
         ax_geom.set_xlim(-0.12 * Lx_mm, 1.05 * Lx_mm)
@@ -1100,7 +1072,7 @@ class ArcSimulation:
 
         out_dir = os.path.join(os.path.expanduser("~"), "Desktop", "plots")
         os.makedirs(out_dir, exist_ok=True)
-        fig.savefig(os.path.join(out_dir, "geometry.eps"), format="eps", bbox_inches="tight")
+        fig.savefig(os.path.join(out_dir, "geometry.svg"), format="svg", bbox_inches="tight")
         plt.show()
         
     def plot_animation(self, frames, vxf, vyf, Tmax, map_int, t_max, n_dumps):

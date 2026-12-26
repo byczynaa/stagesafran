@@ -861,40 +861,147 @@ if __name__ == "__main__":
 
         losses = []
         losses_prc = []
+        confs = []
+
+        xt_full, yt_full = from_file("inputs.csv", "outputs.csv", "arc_voltage")
+        xv, yv = from_file("vinputs.csv", "voutputs.csv", "arc_voltage")
+
+        current_indices = list(np.random.choice(len(xt_full), size=sizes[0], replace=False))
 
         for idx, s in enumerate(sizes):
 
             sm = MixedIntegerKrigingModel(
                 surrogate=KRG(
                     design_space=design_space,
-                    categorical_kernel=MixIntKernelType.CONT_RELAX,
+                    categorical_kernel=MixIntKernelType.GOWER,
                     n_start=40,
                     eval_noise=True,
                 )
             )
 
+            if s != sizes[0]:
+                nb_to_add = s - len(current_indices)
+                remaining_indices = [i for i in range(len(xt_full)) if i not in current_indices]
+                new_indices = np.random.choice(remaining_indices, size=nb_to_add, replace=False)
+                current_indices.extend(new_indices)
 
-            xt, yt = from_file("inputs.csv", "outputs.csv", "arc_voltage",s)
-            xv, yv = from_file("vinputs.csv", "voutputs.csv", "arc_voltage")
+            xt = xt_full[current_indices]
+            yt = yt_full[current_indices]
 
             sm.set_training_values(xt, yt)
             sm.train()
 
             y_pred = sm.predict_values(xv)
+            s2 = sm.predict_variances(xv)
+            conf = np.mean(2 * 1.96 * np.sqrt(s2))
 
-            for idx, val in enumerate(yv):
-                print(f"prédiction : {y_pred[idx]} et valeur réelle : {val}")
+            for k, val in enumerate(yv):
+                print(f"prédiction : {y_pred[k]} et valeur réelle : {val}")
 
             losses.append(MSE(y_pred, yv))
-            losses_prc.append(np.mean(abs(yv-y_pred)/yv))
+            losses_prc.append(np.mean(abs(yv - y_pred) / yv))
+            confs.append(conf)
 
 
-        fig, ax = plt.subplots(1,2)
+        fig, ax = plt.subplots()
+        fig2, ax2 = plt.subplots()
 
-        ax[0].plot(sizes, losses)
-        ax[1].plot(sizes, losses_prc)
+        axprc = ax.twinx()
 
+        ax.plot(sizes, losses, color="tab:red")
+        ax.legend(["Erreur RMSE", "Pourcentage d'erreur"], loc="lower left", fontsize="large")
+        ax.set_xlabel("Taille du data-set d'entraînement")
+        ax.set_ylabel("RMSE")
+        ax.tick_params(axis="y", labelcolor="tab:red")
+
+        axprc.plot(sizes, losses_prc, color="tab:blue")
+        axprc.set_ylabel("Pourcentage d'erreur")
+        axprc.tick_params(axis="y", labelcolor="tab:blue")
+
+        ax2.plot(sizes, confs)
+        ax2.set_xlabel("Taille du data-set d'entraînement")
+        ax2.set_ylabel("Taille de l'intervalle de confiance à 95% (V)", fontsize="large")
+       
         plt.show()
+
+    # elif mode == "loss":
+    #     sizes = [55, 65, 75, 85, 95]
+    #     max_s = max(sizes)
+    #     n_repeats = 10
+
+    #     # Chargement de la totalité des données disponibles
+    #     xt_full, yt_full = from_file(tinput, toutput, "arc_voltage")
+    #     xv, yv = from_file(vinput, voutput, "arc_voltage")
+
+    #     # Tableaux pour accumuler les résultats (n_repeats, len(sizes))
+    #     rep_rmse = np.zeros((n_repeats, len(sizes)))
+    #     rep_prc = np.zeros((n_repeats, len(sizes)))
+    #     rep_conf = np.zeros((n_repeats, len(sizes)))
+
+    #     for it in range(n_repeats):
+    #         # Tirage d'une permutation unique pour cette répétition
+    #         rng = np.random.default_rng(seed=it + 42)
+    #         perm_indices = rng.choice(len(xt_full), size=max_s, replace=False)
+
+    #         for idx, s in enumerate(sizes):
+    #             # On prend les s premiers indices : S_55 est strictement inclus dans S_65, etc.
+    #             subset_idx = perm_indices[:s]
+    #             xt = xt_full[subset_idx]
+    #             yt = yt_full[subset_idx]
+
+    #             sm = MixedIntegerKrigingModel(
+    #                 surrogate=KRG(
+    #                     design_space=design_space,
+    #                     categorical_kernel=MixIntKernelType.GOWER,
+    #                     theta0=[1e-1],
+    #                     theta_bounds=[1e-3, 1e2],
+    #                     hyper_opt="Cobyla",
+    #                     n_start=20,
+    #                     eval_noise=False,
+    #                 )
+    #             )
+
+    #             sm.set_training_values(xt, yt)
+    #             sm.train()
+
+    #             y_pred = sm.predict_values(xv)
+    #             s2 = sm.predict_variances(xv)
+
+    #             rep_rmse[it, idx] = np.sqrt(MSE(y_pred, yv))
+    #             rep_prc[it, idx] = np.mean(np.abs(yv - y_pred) / (np.abs(yv) + 1e-12)) * 100
+    #             rep_conf[it, idx] = np.mean(2 * 1.96 * np.sqrt(np.maximum(s2, 1e-10)))
+
+    #     # Moyenne sur l'ensemble des trajectoires emboîtées
+    #     losses_rmse = np.mean(rep_rmse, axis=0)
+    #     losses_prc = np.mean(rep_prc, axis=0)
+    #     confs = np.mean(rep_conf, axis=0)
+
+    #     fig, ax = plt.subplots(figsize=(8, 5))
+    #     axprc = ax.twinx()
+
+    #     l1 = ax.plot(sizes, losses_rmse, "-o", color="tab:red", label="RMSE (V)")
+    #     l2 = axprc.plot(sizes, losses_prc, "-s", color="tab:blue", label="Erreur relative (%)")
+
+    #     ax.set_xlabel(r"$Taille~~dataset~d'entrainement$")
+    #     ax.set_ylabel("RMSE [V]", color="tab:red")
+    #     ax.tick_params(axis="y", labelcolor="tab:red")
+
+    #     axprc.set_ylabel("Erreur relative [%]", color="tab:blue")
+    #     axprc.tick_params(axis="y", labelcolor="tab:blue")
+
+    #     lines = l1 + l2
+    #     labels = [l.get_label() for l in lines]
+    #     ax.legend(lines, labels, loc="upper right")
+    #     ax.grid(True, linestyle=":", alpha=0.6)
+
+    #     fig2, ax2 = plt.subplots(figsize=(8, 5))
+    #     ax2.plot(sizes, confs, "-o", color="tab:green")
+    #     ax2.set_xlabel(r"$Taille~du~dataset~d'entrainement$")
+    #     ax2.set_ylabel("Largeur moyenne de l'IC à 95 % [V]")
+    #     ax2.grid(True, linestyle=":", alpha=0.6)
+
+    #     plt.show()
+    
 
     elif mode == "verify":
         state = State(space_obj)
@@ -906,8 +1013,8 @@ if __name__ == "__main__":
         print(f"MSE : {MSE(yt.ravel(), prediction.ravel())}")
 
     elif mode == "sensibility":
-        xt, yt = from_file(tinput, toutput)
-        xv, yv = from_file(sensinput, sensoutput)
+        xt, yt = from_file(tinput, toutput,obj=obj)
+        #xv, yv = from_file(sensinput, sensoutput)
 
         params = {"B":B, "runner_thickness":runner_thickness ,"Lx":Lx, "Ly":Ly, "N_fins":N_fins,"fin_width":fin_width,"fin_spacing":fin_spacing,"fin_material":fin_material,"electrode_material":electrode_material}
 
@@ -919,9 +1026,12 @@ if __name__ == "__main__":
                 surrogate=KRG(
                     design_space=design_space,
                     categorical_kernel=MixIntKernelType.CONT_RELAX,
-                    n_starts=25,
+                    n_start=25,
                 )
             )
+        sm.set_training_values(xt, yt)
+        sm.train()
+
         var = params[param]
         x_var = np.linspace(var.interval[0], var.interval[1], 100)
 
@@ -943,6 +1053,10 @@ if __name__ == "__main__":
         ax.set_title(f"Valeur de l'objectif en fonction de {param}", fontsize='x-large')
         ax.set_xlabel(f"{param}", fontsize='x-large')
         ax.set_ylabel(f"{obj}", fontsize='x-large')
+
+        os.chdir(PLOTS)
+
+        fig.savefig("sensibility/sens_temp.svg", format="svg")
 
         plt.show()
 
@@ -1156,6 +1270,8 @@ if __name__ == "__main__":
         )
         os.chdir("../../../Desktop/plots/XIA")
         fig_individual = explainer.individual_plot(index=0)
+
+        fig_individual.savefig("indi2.svg", format="svg")
         # fig_individual.savefig("individual.eps", format="eps")
 
         #dependence plot
@@ -1192,7 +1308,7 @@ if __name__ == "__main__":
         # )
         # fig_interaction.savefig("interaction.eps", format="eps")
         
-        fig_summary = explainer.summary_plot(figsize=(8,5), n_color=10, include_cat=True)
+        #fig_summary = explainer.summary_plot(figsize=(8,5), n_color=10, include_cat=True)
         # fig_summary.savefig("summary.eps", format="eps")
         
         plt.tight_layout()
